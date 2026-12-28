@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import type { DocFields, DocType, Submission, VendorDocument } from '../engine/types';
 import { COUNTRIES, countryName, findCountry } from '../engine/countries';
 import { DOC_LABEL, requiredDocuments } from '../engine/policy';
@@ -7,7 +7,8 @@ import { emptySubmission, newDocId, parseSubmission, toJson } from '../engine/in
 import { PRESETS, loadPreset, type Preset } from '../data/presets';
 import { extractPdfText } from '../lib/pdf';
 import { readSamplePdf } from '../lib/samples';
-import { STATUS_TEXT } from './bits';
+import { checkCompleteness } from '../engine/stages/1-completeness';
+import { Mark, STATUS_TEXT } from './bits';
 
 interface Props {
   draft: Submission; setDraft: (s: Submission) => void; onRun: (s: Submission) => void; running: boolean;
@@ -39,12 +40,12 @@ export function NewSubmission({ draft, setDraft, onRun, running, stepThrough, se
         <ul className="presets">
           {PRESETS.map((p) => (
             <li key={p.id} className={`preset edge-${p.expected.toLowerCase()}`}>
+              <p className="expected"><Mark kind={p.expected} />Expect {STATUS_TEXT[p.expected].toLowerCase()}</p>
               <h2>{p.title}</h2>
               <p>{p.story}</p>
-              <p className="expected">Expected: {STATUS_TEXT[p.expected]}</p>
               <div className="row">
-                <button className="btn primary" disabled={running} onClick={() => attempt(async () => onRun(await loadPreset(p, readSamplePdf)))}>Run</button>
-                <button className="btn" onClick={() => load(p)}>Load in form</button>
+                <button className="btn primary" disabled={running} aria-label={`Run: ${p.title}`} onClick={() => attempt(async () => onRun(await loadPreset(p, readSamplePdf)))}>Run</button>
+                <button className="btn" aria-label={`Load in form: ${p.title}`} onClick={() => load(p)}>Load in form</button>
               </div>
             </li>
           ))}
@@ -94,7 +95,8 @@ function SubmissionForm({ draft, setDraft, onRun, running, onError }: { draft: S
 
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); onRun(); }}>
-      <p className="hint">You can submit with gaps or mistakes. The pipeline finds them and tells the vendor what to fix.</p>
+     <div className="form-main">
+      <p className="hint">Gaps and mistakes are fine. The pipeline finds them and tells the vendor what to fix.</p>
       <fieldset><legend>Company</legend>
         <div className="grid">
           <Field label="Legal name" value={draft.company.legalName} onChange={set('company', 'legalName')} />
@@ -132,11 +134,28 @@ function SubmissionForm({ draft, setDraft, onRun, running, onError }: { draft: S
         </div>
       </fieldset>
       <Documents draft={draft} setDraft={setDraft} onError={onError} />
-      <div className="row end">
-        <button type="button" className="btn" onClick={() => setDraft(emptySubmission())}>Clear form</button>
+     </div>
+     <Readiness draft={draft}>
         <button className="btn primary big" disabled={running}>{running ? 'A run is in progress' : 'Run verification'}</button>
-      </div>
+        <button type="button" className="btn quiet" onClick={() => setDraft(emptySubmission())}>Clear form</button>
+     </Readiness>
     </form>
+  );
+}
+
+/** Live preview of stage 1, using the same rules the pipeline will apply. */
+function Readiness({ draft, children }: { draft: Submission; children: ReactNode }) {
+  const rows = checkCompleteness({ submission: draft, today: '', activeVendors: [] })
+    .filter((c) => ['Company details', 'Tax registration', 'Bank details'].includes(c.label))
+    .map((c) => ({ label: c.label, ok: c.outcome === 'pass', note: c.outcome === 'pass' ? 'Complete' : c.reason }));
+  const missing = requiredDocuments(findCountry(draft.company.country)?.code ?? '').filter((r) => !draft.documents.some((d) => r.accepts.includes(d.declaredType)));
+  rows.push({ label: 'Documents', ok: !missing.length, note: missing.length ? `Missing: ${missing.map((m) => m.slot.toLowerCase()).join(', ')}.` : 'Complete' });
+  return (
+    <aside className="ready" aria-label="Submission summary">
+      <h3>Before you run</h3>
+      <ul>{rows.map((r) => <li key={r.label}><Mark kind={r.ok ? 'pass' : 'skip'} /><div><b>{r.label}</b><small>{r.note}</small></div></li>)}</ul>
+      {children}
+    </aside>
   );
 }
 

@@ -42,6 +42,8 @@ Stages never stop early, so the vendor gets every problem in one email.
 | `src/engine/decision.ts` | The decision rule |
 | `src/engine/followup.ts` | The vendor email |
 | `src/engine/pipeline.ts` | Runs the stages and streams progress to the screen |
+| `src/ui/` | The interface (React, Tailwind CSS). Design tokens are at the top of `styles.css` |
+| `src/ui/vendorFile.ts` | Turns check results into the field-by-field vendor file |
 | `src/data/` | Demo presets and sample history |
 | `samples/` | The fictional PDFs used by the presets. Also handy for trying uploads |
 

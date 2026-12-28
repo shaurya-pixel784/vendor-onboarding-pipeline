@@ -9,6 +9,7 @@ import { NewSubmission } from './NewSubmission';
 import { RunView } from './RunView';
 import { Dashboard } from './Dashboard';
 import { SettingsDialog } from './SettingsDialog';
+import { Glyph } from './bits';
 
 type View = 'new' | 'run' | 'dashboard';
 /** The URL hash holds the view, so the back button and deep links work: #/run/VO-... */
@@ -57,27 +58,27 @@ export function App() {
 
   const shown = route.id ? (live?.id === route.id ? live : runs?.find((r) => r.id === route.id)) : live;
   const tab = (view: View, label: string, path: string = view) => (
-    <a href={`#/${path}`} aria-current={route.view === view ? 'page' : undefined}>{label}{view === 'run' && running && <span className="live-dot" />}</a>
+    <a href={`#/${path}`} aria-current={route.view === view ? 'page' : undefined}><Glyph name={view} />{label}{view === 'run' && running && <span className="live-dot" />}</a>
   );
 
   return (
-    <>
-      <header className="topbar">
+    <div className="shell">
+      <header className="side">
         <strong className="brand">Vendor Onboarding Desk</strong>
         <nav aria-label="Main">
           {tab('new', 'New submission')}
           {tab('run', 'Live run', live ? `run/${live.id}` : 'run')}
           {tab('dashboard', 'Dashboard')}
         </nav>
-        <button className="btn quiet" onClick={() => setSettingsOpen(true)}>AI assist: {createLlm(llm) ? 'on' : 'off'}</button>
+        <button className="assist" onClick={() => setSettingsOpen(true)}><Glyph name="spark" />AI assist: {createLlm(llm) ? 'on' : 'off'}</button>
       </header>
-      {saveFailed && <p className="notice bad" role="alert">This browser could not save the run history. Runs will be lost when you close the tab.</p>}
       <main>
+        {saveFailed && <p className="notice bad flush" role="alert">This browser could not save the run history. Runs will be lost when you close the tab.</p>}
         {route.view === 'new' && <NewSubmission draft={draft} setDraft={setDraft} onRun={start} running={running || !runs} stepThrough={stepThrough} setStepThrough={setStepThrough} />}
         {route.view === 'run' && <RunView key={shown?.id} run={shown} onEdit={(s) => { setDraft(structuredClone(s)); go('new'); }} />}
         {route.view === 'dashboard' && <Dashboard runs={runs ?? []} onReset={async () => { setLive(undefined); setRuns(await buildSeedRuns()); }} resetDisabled={running} />}
       </main>
       {settingsOpen && <SettingsDialog value={llm} onClose={() => setSettingsOpen(false)} onSave={(s) => { setLlm(s); saveLlm(s); }} />}
-    </>
+    </div>
   );
 }
