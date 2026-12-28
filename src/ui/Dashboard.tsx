@@ -15,6 +15,8 @@ export function Dashboard({ runs, onReset, resetDisabled }: { runs: Run[]; onRes
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<(typeof FILTERS)[number]>('ALL');
   const [country, setCountry] = useState('');
+  const [wasReset, setWasReset] = useState(false);
+  const onlySamples = runs.length > 0 && runs.every((r) => r.sample);
   const dialog = useRef<HTMLDialogElement>(null);
   const count = (s: (typeof FILTERS)[number]) => (s === 'ALL' ? runs.length : runs.filter((r) => r.decision?.status === s).length);
 
@@ -26,6 +28,11 @@ export function Dashboard({ runs, onReset, resetDisabled }: { runs: Run[]; onRes
   return (
     <>
       <div className="section-head"><h1>Onboarding history</h1><button className="btn" disabled={resetDisabled} onClick={() => dialog.current!.showModal()}>Reset history</button></div>
+      {onlySamples && (
+        <p className="notice flush" role="status">
+          {wasReset ? 'History reset. Your runs were deleted. ' : ''}The {runs.length} records below are built-in sample vendors, and they always stay. The "Shared bank account" demo needs Harborline Freight to detect the duplicate.
+        </p>
+      )}
       <div className="stats" role="group" aria-label="Filter by status">
         {FILTERS.map((s) => (
           <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)} className={`stat edge-${s.toLowerCase()}`}>
@@ -53,8 +60,8 @@ export function Dashboard({ runs, onReset, resetDisabled }: { runs: Run[]; onRes
         </table></div>
       ) : <div className="empty"><h2>No matching runs</h2><p>Change the search or filters to see more.</p></div>}
       <dialog ref={dialog}>
-        <h2>Reset history?</h2><p>This deletes every run in this browser and restores the three sample records.</p>
-        <div className="row end"><button className="btn" onClick={() => dialog.current!.close()}>Keep history</button><button className="btn danger" onClick={() => { onReset(); dialog.current!.close(); }}>Reset history</button></div>
+        <h2>Reset history?</h2><p>This deletes all the runs you made in this browser. The three built-in sample vendors stay, because duplicate screening needs approved vendors to compare against.</p>
+        <div className="row end"><button className="btn" onClick={() => dialog.current!.close()}>Keep history</button><button className="btn danger" onClick={() => { onReset(); setWasReset(true); setQuery(''); setStatus('ALL'); setCountry(''); dialog.current!.close(); }}>Reset history</button></div>
       </dialog>
     </>
   );

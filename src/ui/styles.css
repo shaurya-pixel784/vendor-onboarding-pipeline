@@ -41,6 +41,7 @@ main > .section-head { margin-bottom: 0; }
 .row.end { justify-content: flex-end; }
 .meta { color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .notice { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 14px; }
+.notice.flush { margin: 0; }
 .notice ul { margin-top: 4px; }
 .notice.bad { background: var(--bad-soft); color: var(--bad); }
 body > #root > .notice { margin: 0; border-radius: 0; text-align: center; }
