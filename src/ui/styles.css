@@ -35,8 +35,7 @@ main > *, .split > * { min-width: 0; }
 .live-region:empty { margin-bottom: -24px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 14px; }
 .section-head.small { min-height: 36px; margin-bottom: 8px; }
-main > .live-region:empty { margin-bottom: -24px; }
-.section-head { margin-bottom: 0; }
+main > .section-head { margin-bottom: 0; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .row.end { justify-content: flex-end; }
