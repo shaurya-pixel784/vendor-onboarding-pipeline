@@ -6,7 +6,7 @@ import { extractPdfText } from '../src/lib/pdf';
 import { runPipeline } from '../src/engine/pipeline';
 import { compareNames } from '../src/engine/names';
 import { COUNTRIES, isPlaceholder, tidyId } from '../src/engine/countries';
-import { ibanProblem, validAba } from '../src/engine/bank';
+import { ibanParts, ibanProblem, sameAccount, validAba } from '../src/engine/bank';
 import { detectType, parseDate, parseFields } from '../src/engine/documents';
 import { parseSubmission, toJson } from '../src/engine/intake';
 import type { LlmClient, Run, Submission } from '../src/engine/types';
@@ -177,6 +177,22 @@ describe('building blocks', () => {
     expect(insurance.followUp!.checklist.join()).toContain('Certificate of Insurance');
     const pan = await make((d) => { d.company_details.country = 'India'; d.tax_registration = { tax_id_type: 'GSTIN', tax_id_number: 'AAPFU0939F' }; });
     expect(find(pan, 'Tax ID format')!.reason).toContain('India PAN');
+  });
+  it('holds an IBAN that disagrees with the separate account details', async () => {
+    const uk = await preset('taxid');
+    Object.assign(uk.tax, { idType: 'VAT', idNumber: 'GB 418 2736 48' });
+    uk.documents[0].text = uk.documents[0].text!.replace('35-7719042', 'GB418273648');
+    const bank = (accountNumber: string, routingNumber = '') => { const s = structuredClone(uk); Object.assign(s.banking, { accountNumber, routingNumber }); return run(s); };
+    expect((await bank('')).decision!.status).toBe('APPROVED'); // nothing to compare
+    expect((await bank('48210395', '40-12-76')).decision!.status).toBe('APPROVED');
+    for (const r of [await bank('48210396', '40-12-76'), await bank('48210395', '20-00-00')]) {
+      expect(r.decision!.status).toBe('PENDING');
+      expect(find(r, 'IBAN vs account number')!.outcome).toBe('pending');
+      expect(r.followUp!.checklist).toHaveLength(1);
+    }
+    const parts = (iban: string) => ibanParts(iban)!.account;
+    expect(sameAccount(parts('DE89370400440532013000'), '532013000')).toBe(true); // leading zero ignored
+    expect(parts('FR1420041010050500013M02606')).toBe('0500013M026');
   });
   it('sends abbreviated names to review, not rejection', () => {
     expect(compareNames('Silverline Packaging Incorporated', 'Silverline Pkg Inc.').verdict).toBe('review');

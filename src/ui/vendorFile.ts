@@ -27,7 +27,7 @@ export function vendorFile(run: Run): FileRow[] {
     row('Company', 'Contact', company.contactEmail, ['Contact email format', 'Contact email domain']),
     row('Tax', tax.idType || 'Tax ID', tax.idNumber, ['Tax ID type', 'Tax ID format', 'Tax ID authenticity', 'Duplicate tax ID'], true),
     row('Bank', 'Account holder', banking.accountHolder, ['Account holder vs legal name']),
-    row('Bank', banking.iban ? 'IBAN' : 'Account', account ? mask(account) : '', ['Bank routing', 'IBAN check digits', 'Bank country vs company country', 'Duplicate bank account', 'Bank details changed'], true),
+    row('Bank', banking.iban ? 'IBAN' : 'Account', account ? mask(account) : '', ['Bank routing', 'IBAN check digits', 'IBAN vs account number', 'Bank country vs company country', 'Duplicate bank account', 'Bank details changed'], true),
     ...documents.map((d): FileRow => ({
       group: 'Documents', label: d.declaredLabel ?? DOC_LABEL[d.declaredType], value: d.fileName,
       verdict: worst((label, values) => label.startsWith(`${DOC_LABEL[d.declaredType]}:`) || label === d.fileName || (label !== 'Documents received' && values.some((v) => v.includes(d.fileName)))),

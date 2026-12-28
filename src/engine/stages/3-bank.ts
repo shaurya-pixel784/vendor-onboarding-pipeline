@@ -1,7 +1,7 @@
 import type { Check, StageContext } from '../types';
 import { compareNames, percent, parseName } from '../names';
 import { findCountry } from '../countries';
-import { compact, ibanProblem, mask, validAba } from '../bank';
+import { compact, ibanParts, ibanProblem, mask, sameAccount, validAba } from '../bank';
 import { POLICY } from '../policy';
 
 /** Stage 3: does the bank account belong to the company we would be paying? */
@@ -44,6 +44,27 @@ function holderCheck({ company, banking }: StageContext['submission']): Check {
   };
 }
 
+/** An IBAN already contains the account number. If both are given they must agree, or we cannot tell where money would go. */
+function ibanAgreement(banking: StageContext['submission']['banking']): Check[] {
+  const inside = ibanParts(banking.iban);
+  if (!inside || !banking.accountNumber.trim()) return [];
+  const label = 'IBAN vs account number';
+  const accountOk = sameAccount(inside.account, banking.accountNumber);
+  const codeOk = !inside.bankCode || !banking.routingNumber.trim() || inside.bankCode === compact(banking.routingNumber);
+  const values: [string, string][] = [
+    ['Account number', mask(banking.accountNumber)], ['Account inside IBAN', mask(inside.account)],
+    ...(inside.bankCode && banking.routingNumber.trim() ? [['Sort code', compact(banking.routingNumber)], ['Sort code inside IBAN', inside.bankCode]] as [string, string][] : []),
+  ];
+  const rule = 'The IBAN and the separate bank details must describe the same account';
+  if (accountOk && codeOk) return [{ label, outcome: 'pass', reason: 'The IBAN contains the same details as those given separately.', values, rule }];
+  const what = [!accountOk && 'account number', !codeOk && 'sort code'].filter(Boolean).join(' and ');
+  return [{
+    label, outcome: 'pending', values, rule, issueKey: 'iban-account',
+    reason: `The ${what} given separately ${what.includes(' and ') ? 'do' : 'does'} not match the IBAN, so these details describe two different accounts.`,
+    action: `Your IBAN ending ${compact(banking.iban).slice(-4)} does not match the ${what} you gave separately. Confirm which account is correct and send matching details, copied from a bank statement.`,
+  }];
+}
+
 function numberChecks({ company, banking }: StageContext['submission']): Check[] {
   const pack = findCountry(company.country);
   const out: Check[] = [];
@@ -53,6 +74,7 @@ function numberChecks({ company, banking }: StageContext['submission']): Check[]
     out.push(problem
       ? { label: 'IBAN check digits', outcome: 'pending', reason: problem, rule: 'ISO 13616 modulus-97', values: [['IBAN', mask(banking.iban)]], issueKey: 'iban', action: `Check your IBAN ending ${compact(banking.iban).slice(-4)}: ${problem} Copy it directly from your bank statement.` }
       : { label: 'IBAN check digits', outcome: 'pass', reason: 'Length and modulus-97 check digits are correct.', values: [['IBAN', mask(banking.iban)]] });
+    if (!problem) out.push(...ibanAgreement(banking));
     const ibanCountry = compact(banking.iban).slice(0, 2);
     if (!problem && pack && ibanCountry !== pack.code) {
       out.push({

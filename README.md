@@ -20,6 +20,7 @@ Form / JSON / PDFs
 2. Tax ID validation ........... wrong format for the country      -> PENDING
                                  right format, impossible number   -> REJECTED
 3. Entity & bank cross-ref ..... close name, trading name, typo    -> PENDING
+                                 IBAN and account number disagree  -> PENDING
                                  different entity                  -> REJECTED
 4. Compliance documents ........ missing, wrong, expired, unread   -> PENDING
                                  bank letter names someone else    -> REJECTED

@@ -25,6 +25,23 @@ export function ibanProblem(raw: string): string | null {
   return remainder === 1 ? null : 'The check digits do not match the rest of the number.';
 }
 
+/** Where some countries place the bank code and account number inside the IBAN. */
+const IBAN_PARTS: Record<string, { bankCode?: [number, number]; account: [number, number] }> = {
+  GB: { bankCode: [8, 14], account: [14, 22] },
+  DE: { account: [12, 22] },
+  FR: { account: [14, 25] },
+};
+
+/** The local numbers an IBAN carries, or undefined for a country whose layout we do not know. */
+export function ibanParts(raw: string): { bankCode?: string; account: string } | undefined {
+  const iban = compact(raw);
+  const at = IBAN_PARTS[iban.slice(0, 2)];
+  return at && { bankCode: at.bankCode && iban.slice(...at.bankCode), account: iban.slice(...at.account) };
+}
+
+/** Leading zeros carry no meaning in an account number. */
+export const sameAccount = (a: string, b: string) => compact(a).replace(/^0+/, '') === compact(b).replace(/^0+/, '');
+
 /**
  * Identity of an account for duplicate screening. A UK IBAN contains the local account
  * number, so an IBAN and a sort code + account for the same account still collide.
