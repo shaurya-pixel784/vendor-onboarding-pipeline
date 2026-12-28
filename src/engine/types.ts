@@ -16,6 +16,8 @@ export interface VendorDocument {
   fileName: string;
   /** The type the vendor says it is. */
   declaredType: DocType;
+  /** The vendor's own name for the document, kept when it is not a type we know. */
+  declaredLabel?: string;
   /** Real files carry `text` (parsed in stage 4). Simulated / JSON docs carry `fields`. */
   text?: string;
   fields?: DocFields;

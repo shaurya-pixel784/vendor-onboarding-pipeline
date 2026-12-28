@@ -46,12 +46,21 @@ export function levenshtein(a: string, b: string): number {
 }
 const ratio = (a: string, b: string) => 1 - levenshtein(a, b) / Math.max(a.length, b.length, 1);
 
+/** "pkg" for "packaging", "mgmt" for "management": same first letter, remaining letters in order. */
+function abbreviates(a: string, b: string): boolean {
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  if (short.length < 2 || short.length > 5 || long.length < short.length + 3 || short[0] !== long[0]) return false;
+  let at = 0;
+  for (const c of long) if (c === short[at]) at++;
+  return at === short.length;
+}
+
 /** Average of shared words (typo tolerant) and whole-string edit similarity. */
 function similarity(a: string[], b: string[]): number {
   const pool = [...b];
   let shared = 0;
   for (const word of a) {
-    const hit = pool.findIndex((other) => ratio(word, other) >= 0.8);
+    const hit = pool.findIndex((other) => ratio(word, other) >= 0.8 || abbreviates(word, other));
     if (hit >= 0) { pool.splice(hit, 1); shared++; }
   }
   const words = (2 * shared) / (a.length + b.length);

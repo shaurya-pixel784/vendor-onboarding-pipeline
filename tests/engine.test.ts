@@ -156,6 +156,32 @@ describe('building blocks', () => {
     expect(detectType('Form W-8BEN-E')).toBe('W8BENE');
     expect(parseFields('Account holder: A Ltd\nExpiry date:\n1 May 2030', 'GB')).toMatchObject({ entityName: 'A Ltd', expiryDate: '2030-05-01' });
   });
+  it('reads the procurement export layout (company_details, banking_info, ...)', async () => {
+    const make = (change: (d: any) => void = () => {}) => {
+      const d = {
+        company_details: { legal_name: 'Fernhill Media Corp', dba_name: null, country: 'United States', address: '1 Hill Rd, Boise, ID', contact_email: 'ap@fernhill.example' },
+        banking_info: { account_holder_name: 'Fernhill Media Corp', bank_name: 'Sample Bank', account_number: '5512340987', routing_number: '111904723', iban: null },
+        tax_registration: { tax_id_type: 'EIN', tax_id_number: '82-5510394' },
+        compliance_documents: ['W-9', 'Certificate of Incorporation', 'Bank Verification Letter'].map((doc_type) => ({ doc_type, file_name: `${doc_type}.pdf`, entity_name_on_doc: 'Fernhill Media Corp', expiry_date: null as string | null, verified: true })),
+      };
+      change(d);
+      return run(parseSubmission(JSON.stringify(d)));
+    };
+    const ok = await make();
+    expect(ok.decision!.status, ok.decision!.reasons.join('\n')).toBe('APPROVED');
+    expect(find(ok, 'Bank Verification Letter: account')!.outcome).toBe('advisory');
+    // The vendor's own "verified" flag must not rescue a mismatched document.
+    expect((await make((d) => { d.compliance_documents[2].entity_name_on_doc = 'Dana Cole'; })).decision!.status).toBe('REJECTED');
+    const insurance = await make((d) => { d.compliance_documents[1] = { ...d.compliance_documents[1], doc_type: 'Certificate of Insurance', expiry_date: '2025-05-01' }; });
+    expect(insurance.decision!.status).toBe('PENDING');
+    expect(insurance.followUp!.checklist.join()).toContain('Certificate of Insurance');
+    const pan = await make((d) => { d.company_details.country = 'India'; d.tax_registration = { tax_id_type: 'GSTIN', tax_id_number: 'AAPFU0939F' }; });
+    expect(find(pan, 'Tax ID format')!.reason).toContain('India PAN');
+  });
+  it('sends abbreviated names to review, not rejection', () => {
+    expect(compareNames('Silverline Packaging Incorporated', 'Silverline Pkg Inc.').verdict).toBe('review');
+    expect(compareNames('Apex Logistics LLC', 'Apex Global Holdings').verdict).toBe('mismatch');
+  });
   it('round-trips JSON and explains bad input', async () => {
     expect((await run(parseSubmission(toJson(happy)))).decision!.status).toBe('APPROVED');
     expect(() => parseSubmission('{oops')).toThrow('not valid JSON');

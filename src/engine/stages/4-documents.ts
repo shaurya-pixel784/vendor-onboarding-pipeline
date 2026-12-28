@@ -34,7 +34,9 @@ export async function checkDocuments(ctx: StageContext): Promise<Check[]> {
   }
 
   for (const d of docs.filter((x) => !used.has(x.id))) {
-    out.push(d.type === 'UNKNOWN'
+    out.push(d.type === 'UNKNOWN' && d.declaredLabel && d.text === undefined
+      ? extraCheck(d, ctx.today, country)
+      : d.type === 'UNKNOWN'
       ? {
           label: d.fileName, outcome: 'pending', reason: d.readError ?? (d.text?.trim() ? 'The file was read, but it is not a recognised document type.' : 'No readable text was found. It may be a scan or a photo.'),
           values: [['Declared as', DOC_LABEL[d.declaredType]], ['Read by', d.method]],
@@ -44,6 +46,24 @@ export async function checkDocuments(ctx: StageContext): Promise<Check[]> {
   }
   return out;
 }
+
+/** A named document we did not ask for. Harmless if current, but an expired one needs replacing. */
+function extraCheck(d: Read, today: string, country: string): Check {
+  const expiry = d.fields.expiryDate && parseDate(d.fields.expiryDate, country);
+  const values: [string, string][] = [['File', d.fileName], ['Submitted as', d.declaredLabel!], ['Expiry date', d.fields.expiryDate ?? 'None stated']];
+  return expiry && expiry < today
+    ? {
+        label: `${d.declaredLabel}: expiry`, outcome: 'pending', values, rule: 'Documents must be valid on the day of review',
+        reason: `Expired on ${expiry}. It is also not one of the required documents, so it does not fill a gap.`,
+        action: `Your ${d.declaredLabel} (${d.fileName}) expired on ${expiry}. Send a current one.`,
+      }
+    : { label: `${d.declaredLabel}: not required`, outcome: 'advisory', values, reason: `${d.declaredLabel} is not one of the required documents, so it was not used in place of one.` };
+}
+
+/** JSON and simulated documents carry only a summary, so a number may simply not be stated. */
+const notStated = (label: string, what: string): Check => ({
+  label, outcome: 'advisory', reason: `The submission's summary of this document does not state the ${what}, so it could not be compared. Check it on the original.`,
+});
 
 function missingCheck(slot: string, name: string, accepts: DocType[], docs: Read[], used: Set<string>, country: string): Check {
   // A wrong tax form deserves a specific explanation, not just "missing".
@@ -98,7 +118,7 @@ function verify(doc: Read, { submission: s, today }: StageContext, country: stri
       });
     } else {
       out.push({
-        label: `${name}: entity`, outcome: 'pending', reason: r.explanation, values, issueKey: isBank ? 'bank-holder' : undefined,
+        label: `${name}: entity`, outcome: 'pending', reason: isBank && heldInDba ? 'The bank letter is in the trading name (DBA), not the legal name.' : r.explanation, values, issueKey: isBank ? 'bank-holder' : undefined,
         action: `Your ${name} is in the name of "${entity}", but you registered as "${s.company.legalName}". Send a ${name} in the registered name, or evidence of the name change.`,
       });
     }
@@ -127,12 +147,15 @@ function verify(doc: Read, { submission: s, today }: StageContext, country: stri
     out.push(same
       ? { label: `${name}: tax ID`, outcome: 'pass', reason: 'Matches the tax ID on the submission.', values }
       : { label: `${name}: tax ID`, outcome: 'pending', reason: 'The tax ID on the document differs from the submission.', values, action: `The tax ID on your ${name} (${taxId}) differs from the one you submitted (${s.tax.idNumber}). Confirm which is correct and send a corrected form.` });
+  } else if (doc.type === 'W9' && !taxId && doc.text === undefined) {
+    out.push(notStated(`${name}: tax ID`, 'tax ID'));
   } else if (doc.type === 'W9' && !taxId) {
     out.push({ label: `${name}: tax ID`, outcome: 'pending', reason: 'No taxpayer number could be read from the W-9.', action: 'Send a completed Form W-9 that shows your taxpayer identification number.' });
   }
   if (doc.type === 'BANK_LETTER') {
     const onForm = accountKey(s.banking);
-    if (!accountNumber) out.push({ label: `${name}: account`, outcome: 'pending', reason: 'No account number could be read from the letter.', action: 'Send a bank letter that shows the account number, or at least its last 4 digits.' });
+    if (!accountNumber && doc.text === undefined) out.push(notStated(`${name}: account`, 'account number'));
+    else if (!accountNumber) out.push({ label: `${name}: account`, outcome: 'pending', reason: 'No account number could be read from the letter.', action: 'Send a bank letter that shows the account number, or at least its last 4 digits.' });
     else if (onForm) {
       // Banks often mask the number ("****4821"), so compare the visible ending.
       const onLetter = compact(accountNumber).replace(/^X+/, '').replace(/^0+(?=\w)/, '');

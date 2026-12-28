@@ -16,6 +16,9 @@ export function checkTaxId({ submission: s }: StageContext): Check[] {
   const wanted = s.tax.idType.trim().toUpperCase();
   const rule = pack.taxIds.find((t) => t.type === wanted);
   const elsewhere = recogniseElsewhere(id, pack.code);
+  // Right country, wrong box: e.g. a PAN entered as a GSTIN.
+  const sibling = pack.taxIds.find((t) => t !== rule && t.pattern.test(id));
+  const looksLike = rule && sibling ? `${pack.name} ${sibling.type}` : elsewhere;
   const values: [string, string][] = [['Declared country', pack.name], ['Submitted type', s.tax.idType || '(blank)'], ['Submitted number', id]];
   const out: Check[] = [];
 
@@ -33,7 +36,7 @@ export function checkTaxId({ submission: s }: StageContext): Check[] {
   if (!match || !match.pattern.test(id)) {
     out.push({
       label: 'Tax ID format', outcome: 'pending', values, rule: `${pack.name} accepts ${accepted}`, issueKey: 'tax-id',
-      reason: `"${id}" does not fit any ${pack.name} format.${elsewhere ? ` It has the format of a ${elsewhere}.` : ''}`,
+      reason: `"${id}" does not fit the ${rule ? `${pack.name} ${rule.type}` : pack.name} format.${looksLike ? ` It matches the ${looksLike} format.` : ''}`,
       action: taxAction(),
     });
     return out;
@@ -55,6 +58,6 @@ export function checkTaxId({ submission: s }: StageContext): Check[] {
   return out;
 
   function taxAction() {
-    return `Provide a valid ${pack!.name} tax ID. You submitted "${id}"${elsewhere ? `, which looks like a ${elsewhere}` : ''}. Accepted formats: ${pack!.taxIds.map((t) => `${t.type} (${t.format}, for example ${t.example})`).join(' or ')}. If your company is registered in another country, tell us which one.`;
+    return `Provide a valid ${pack!.name} tax ID. You submitted "${id}"${looksLike ? `, which matches the ${looksLike} format` : ''}. Accepted formats: ${pack!.taxIds.map((t) => `${t.type} (${t.format}, for example ${t.example})`).join(' or ')}. If your company is registered in another country, tell us which one.`;
   }
 }

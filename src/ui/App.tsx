@@ -56,6 +56,22 @@ export function App() {
     } finally { busy.current = false; }
   }
 
+  /** Several files at once: run each at full speed, in order, then show the results together. */
+  async function startBatch(submissions: Submission[]) {
+    if (busy.current || !runs) return;
+    busy.current = true;
+    try {
+      let all = runs;
+      for (const s of submissions) {
+        // Each run sees the vendors approved before it, exactly as if they were submitted one by one.
+        const done = await runPipeline(s, { activeVendors: all.filter((r) => r.decision?.status === 'APPROVED'), llm: createLlm(llm) });
+        all = trim([done, ...all]);
+      }
+      setRuns(all);
+      go('dashboard');
+    } finally { busy.current = false; }
+  }
+
   const shown = route.id ? (live?.id === route.id ? live : runs?.find((r) => r.id === route.id)) : live;
   const tab = (view: View, label: string, path: string = view) => (
     <a href={`#/${path}`} aria-current={route.view === view ? 'page' : undefined}><Glyph name={view} />{label}{view === 'run' && running && <span className="live-dot" />}</a>
@@ -74,7 +90,7 @@ export function App() {
       </header>
       <main>
         {saveFailed && <p className="notice bad flush" role="alert">This browser could not save the run history. Runs will be lost when you close the tab.</p>}
-        {route.view === 'new' && <NewSubmission draft={draft} setDraft={setDraft} onRun={start} running={running || !runs} stepThrough={stepThrough} setStepThrough={setStepThrough} />}
+        {route.view === 'new' && <NewSubmission draft={draft} setDraft={setDraft} onRun={start} onBatch={startBatch} running={running || !runs} stepThrough={stepThrough} setStepThrough={setStepThrough} />}
         {route.view === 'run' && <RunView key={shown?.id} run={shown} onEdit={(s) => { setDraft(structuredClone(s)); go('new'); }} />}
         {route.view === 'dashboard' && <Dashboard runs={runs ?? []} onReset={async () => { setLive(undefined); setRuns(await buildSeedRuns()); }} resetDisabled={running} />}
       </main>

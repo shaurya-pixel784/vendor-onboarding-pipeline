@@ -61,6 +61,10 @@ Click **AI assist** and add a key for Google Gemini, OpenRouter, or any OpenAI-c
 
 GitHub Models was the original candidate, but GitHub retired it on 30 July 2026.
 
+## JSON input
+
+The app reads both its own layout (`company`, `banking`, `tax`, `documents`) and the export layout (`company_details`, `banking_info`, `tax_registration`, `compliance_documents`). Upload several files at once to run them as a batch. A `verified` flag in a file is ignored: a vendor cannot vouch for its own documents.
+
 ## Assumptions and limits
 
 - Check digits prove a number is well formed, not that it is registered. Production use would add IRS TIN matching, VIES or HMRC lookups, and bank account verification.

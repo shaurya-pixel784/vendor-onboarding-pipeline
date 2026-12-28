@@ -29,7 +29,7 @@ export function vendorFile(run: Run): FileRow[] {
     row('Bank', 'Account holder', banking.accountHolder, ['Account holder vs legal name']),
     row('Bank', banking.iban ? 'IBAN' : 'Account', account ? mask(account) : '', ['Bank routing', 'IBAN check digits', 'Bank country vs company country', 'Duplicate bank account', 'Bank details changed'], true),
     ...documents.map((d): FileRow => ({
-      group: 'Documents', label: DOC_LABEL[d.declaredType], value: d.fileName,
+      group: 'Documents', label: d.declaredLabel ?? DOC_LABEL[d.declaredType], value: d.fileName,
       verdict: worst((label, values) => label.startsWith(`${DOC_LABEL[d.declaredType]}:`) || label === d.fileName || (label !== 'Documents received' && values.some((v) => v.includes(d.fileName)))),
     })),
     ...checks.filter((c) => c.label.endsWith(': present')).map((c): FileRow => ({ group: 'Documents', label: c.label.replace(': present', ''), value: 'Missing', verdict: c.outcome })),

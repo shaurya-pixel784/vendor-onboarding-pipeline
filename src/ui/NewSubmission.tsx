@@ -11,11 +11,11 @@ import { checkCompleteness } from '../engine/stages/1-completeness';
 import { Mark, STATUS_TEXT } from './bits';
 
 interface Props {
-  draft: Submission; setDraft: (s: Submission) => void; onRun: (s: Submission) => void; running: boolean;
+  draft: Submission; setDraft: (s: Submission) => void; onRun: (s: Submission) => void; onBatch: (s: Submission[]) => Promise<void>; running: boolean;
   stepThrough: boolean; setStepThrough: (v: boolean) => void;
 }
 
-export function NewSubmission({ draft, setDraft, onRun, running, stepThrough, setStepThrough }: Props) {
+export function NewSubmission({ draft, setDraft, onRun, onBatch, running, stepThrough, setStepThrough }: Props) {
   const [mode, setMode] = useState<'form' | 'json'>('form');
   const [json, setJson] = useState('');
   const [error, setError] = useState('');
@@ -26,6 +26,15 @@ export function NewSubmission({ draft, setDraft, onRun, running, stepThrough, se
     setError(''); setMessage('');
     try { await work(); } catch (e) { setError((e as Error).message); }
   };
+  /** One file opens in the editor. Several run as a batch, but only if every file is readable. */
+  const openFiles = (files: File[]) => attempt(async () => {
+    if (files.length === 1) { setJson(await files[0].text()); return; }
+    const parsed: Submission[] = [];
+    for (const f of files.sort((a, b) => a.name.localeCompare(b.name))) {
+      try { parsed.push(parseSubmission(await f.text())); } catch (e) { throw new Error(`Nothing was run. Problem in ${f.name}: ${(e as Error).message}`); }
+    }
+    await onBatch(parsed);
+  });
   const load = (p: Preset) => attempt(async () => {
     setDraft(await loadPreset(p, readSamplePdf)); setMode('form'); setMessage(`"${p.title}" is loaded in the form below. Edit anything, then run it.`);
   });
@@ -73,9 +82,10 @@ export function NewSubmission({ draft, setDraft, onRun, running, stepThrough, se
             <div className="row">
               <button className="btn primary" disabled={running} onClick={() => attempt(() => { const s = parseSubmission(json); setDraft(s); onRun(s); })}>Run verification</button>
               <button className="btn" onClick={() => attempt(() => { setDraft(parseSubmission(json)); setMode('form'); setMessage('The JSON is loaded in the form.'); })}>Load in form</button>
-              <button className="btn" onClick={() => jsonFile.current!.click()}>Upload a JSON file</button>
-              <input ref={jsonFile} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) attempt(async () => setJson(await f.text())); }} />
+              <button className="btn" disabled={running} onClick={() => jsonFile.current!.click()}>Upload JSON files</button>
+              <input ref={jsonFile} type="file" multiple accept=".json,application/json" hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void openFiles(files); }} />
             </div>
+            <p className="hint mt-3">Choose one file to edit it here, or several to run them all and see the results on the dashboard.</p>
           </>
         ) : (
           <SubmissionForm draft={draft} setDraft={setDraft} onRun={() => onRun(draft)} running={running} onError={setError} />
